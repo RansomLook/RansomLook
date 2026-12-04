@@ -7,6 +7,6 @@ version: 2
 updates:
   - package-ecosystem: "pip"
     directory: "/"
-    target-branch: "2.0" 
+    target-branch: "2.1" 
     schedule:
       interval: "daily"
