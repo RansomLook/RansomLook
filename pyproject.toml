@@ -48,23 +48,23 @@ python-dateutil = "^2.9.0"
 mastodon-py = "^2.1.3"
 rocketchat-API = ">=1.37,<4.0"
 pymisp = "^2.5.17"
-gitpython = "^3.1.45"
+gitpython = ">=3.1.62"
 ldap3 = "^2.9.1"
 # scraping / automation
 playwright = "^1.55.0"
 playwright-stealth = "^2.0.0"
 playwrightcapture = "^1.39.2"
 lacuscore = "^1.24.0"
-pylacus = "^1.26.0"
+pylacus = "^1.26.2"
 # imaging / misc
 Pillow = "^13.0.0"
 WTForms = "^3.1.0"
 libtorrent = "^2.0.11"
-Werkzeug = "^3.1.3"
+Werkzeug = "^3.1.9"
 gunicorn = "^26.2.0"
 markdown = "^3.5"        # render data/analyses/<group>/FULL_ANALYSIS.md as HTML
 pygments = "^2.17"       # syntax highlighting for code blocks (codehilite extension)
-weasyprint = ">=63"      # PDF export of the same Markdown — 63+ uses the new pydyf API
+weasyprint = ">=70.0"      # PDF export of the same Markdown — 63+ uses the new pydyf API
 urllib3 = "^2.7.0"
 
 
@@ -72,7 +72,7 @@ urllib3 = "^2.7.0"
 standard-imghdr = "^3.13.0"
 [tool.poetry.group.dev.dependencies]
 mypy = ">=1.17.1,<3.0.0"
-pylint = "^4.0.4"
+pylint = "^4.1.1"
 ruff = "*"
 deptry = "*"
 pytest = "*"
