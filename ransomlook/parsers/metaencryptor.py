@@ -1,42 +1,29 @@
 import os
-
+from urllib.parse import urlparse
 from bs4 import BeautifulSoup
+from typing import Dict, List
 
-from ransomlook.default.logging import get_logger
+def main() -> List[Dict[str, str]] :
+    list_div=[]
 
-logger = get_logger(__name__)
-
-
-def main() -> list[dict[str, str]]:
-    list_div = []
-
-    for filename in os.listdir("source"):
+    for filename in os.listdir('source'):
         try:
-            if filename.startswith(__name__.split(".")[-1] + "-"):
-                html_doc = "source/" + filename
-                file = open(html_doc, encoding="utf-8")
-                soup = BeautifulSoup(file, "html.parser")
-                cards = soup.find_all("div", {"class": "lt-card"})
-                for card in cards:
-                    name_elem = card.find("span", {"class": "lt-card-name"})
-                    title = name_elem.get_text(strip=True)
-                    memo_elem = card.find("p", {"class": "lt-card-memo"})
-                    description = memo_elem.get_text(strip=True) if memo_elem else ""
-                    file_link = ""
-                    links = card.find_all("a")
-                    for link in links:
-                        if "Files" in link.get_text():
-                            file_link = link.get("href", "")
-                            break
-                    if title:
-                        list_div.append({
-                            "title": title,
-                            "description": description,
-                            "link": file_link,
-                            "slug": filename
-                        })
+            if filename.startswith(__name__.split('.')[-1]+'-'):
+                html_doc='source/'+filename
+                file=open(html_doc,'r')
+                soup=BeautifulSoup(file,'html.parser')
+                for li in soup.select('ul.cards > li'):
+                    a = li.find('a')
+                    if a is None:
+                        continue
+                    title = a.text.strip()
+                    meta = li.find('span', {"class": "meta"})
+                    description = meta.text.strip() if meta else ''
+                    link = urlparse(a['href']).path
+                    list_div.append({"title" : title, "description" : description, 'link': link, 'slug': filename})
                 file.close()
-        except Exception:
-            logger.debug("Failed during : " + filename)
-    logger.debug(list_div)
+        except:
+            print("Failed during : " + filename)
+            pass
+    print(list_div)
     return list_div
