@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+/#!/usr/bin/env python3
 """
 🧅 👀 🦅 👹
 ransomlook
@@ -287,7 +287,7 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                     with open(namefile, "w", encoding="utf-8") as tosave:
                         tosave.write(result["html"])  # type: ignore
                     title, stamp = har_page_info(result, host)
-                        host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp}
+                        host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp})
                     if red_health:
                         try:
                             update_mirror_health(red_health, name, host, True)
@@ -301,7 +301,7 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                         with open(namefile, "w", encoding="utf-8") as tosave:
                             tosave.write(html)
                         title, stamp = har_page_info(result, host)
-                            host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp}
+                            host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp})
                         if red_health:
                             try:
                                 update_mirror_health(red_health, name, host, True)
