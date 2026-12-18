@@ -12,7 +12,7 @@ import os
 import queue
 import time
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone
 from threading import Lock, Thread
 from typing import Any
 
@@ -101,6 +101,15 @@ def update_mirror_health(
 
 
 # pylint: disable=W0703
+
+def har_page_info(result, host):
+    """Return (title, timestamp) from the capture HAR, with fallbacks if absent."""
+    try:
+        page = result["har"]["log"]["pages"][0]
+        return page["title"], page["startedDateTime"].replace("T", " ").replace("Z", "")
+    except (KeyError, IndexError, TypeError):
+        now = datetime.now(timezone.utc).isoformat(sep=" ", timespec="milliseconds").replace("+00:00", "")
+        return host.get("title", ""), now
 
 redislacus = Valkey(unix_socket_path=get_socket_path("cache"), db=DB_LACUS)
 lacus = LacusCore(redislacus, tor_proxy="socks5://127.0.0.1:9050")  # type: ignore[arg-type]
@@ -277,18 +286,8 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                     namefile = os.path.join(os.getcwd(), "source", filename)
                     with open(namefile, "w", encoding="utf-8") as tosave:
                         tosave.write(result["html"])  # type: ignore
-                    host.update(
-                        {
-                            "available": True,
-                            "title": result["har"]["log"]["pages"][0]["title"],  # type: ignore[index]
-                            "lastscrape": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
-                            .replace("T", " ")
-                            .replace("Z", ""),
-                            "updated": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
-                            .replace("T", " ")
-                            .replace("Z", ""),
-                        }
-                    )
+                    title, stamp = har_page_info(result, host)
+                        host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp}
                     if red_health:
                         try:
                             update_mirror_health(red_health, name, host, True)
@@ -301,18 +300,8 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                         namefile = os.path.join(os.getcwd(), "source", filename)
                         with open(namefile, "w", encoding="utf-8") as tosave:
                             tosave.write(html)
-                        host.update(
-                            {
-                                "available": True,
-                                "title": result["har"]["log"]["pages"][0]["title"],  # type: ignore[index]
-                                "lastscrape": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
-                                .replace("T", " ")
-                                .replace("Z", ""),
-                                "updated": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
-                                .replace("T", " ")
-                                .replace("Z", ""),
-                            }
-                        )
+                        title, stamp = har_page_info(result, host)
+                            host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp}
                         if red_health:
                             try:
                                 update_mirror_health(red_health, name, host, True)
