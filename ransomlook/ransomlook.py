@@ -251,10 +251,14 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                             tosave.write(result["png"])  # type: ignore
                         else:
                             tosave.write(base64.b64decode(result["png"]))  # type: ignore
-                    targetImage = Image.open(namefile)
-                    metadata = PngInfo()
-                    metadata.add_text("Source", "RansomLook.io")
-                    targetImage.save(namefile, pnginfo=metadata)
+                    try:
+                        targetImage = Image.open(namefile)
+                        metadata = PngInfo()
+                        metadata.add_text("Source", "RansomLook.io")
+                        targetImage.save(namefile, pnginfo=metadata)
+                    except Image.DecompressionBombError:
+                        logger.warning(f"{name}: screenshot too large, kept without metadata")
+
                     if get_config("generic", "keepall"):
                         nowpng = datetime.now()
                         timestamp = nowpng.strftime("%Y-%m-%d_%H-%M-%S")
@@ -498,10 +502,13 @@ def screen() -> None:
                                 tosave.write(result["png"])  # type: ignore
                             else:
                                 tosave.write(base64.b64decode(result["png"]))  # type: ignore
-                        targetImage = Image.open(namepng)
-                        metadata = PngInfo()
-                        metadata.add_text("Source", "RansomLook.io")
-                        targetImage.save(namepng, pnginfo=metadata)
+                        try:
+                            targetImage = Image.open(namepng)
+                            metadata = PngInfo()
+                            metadata.add_text("Source", "RansomLook.io")
+                            targetImage.save(namepng, pnginfo=metadata)
+                        except Image.DecompressionBombError:
+                            logger.warning(f"{name}: screenshot too large, kept without metadata")
 
                         filename = createfile(capture["title"]) + ".html"
                         path = os.path.join(get_homedir(), "source/", capture["group"])
