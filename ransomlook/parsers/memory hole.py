@@ -6,27 +6,26 @@ from ransomlook.default.logging import get_logger
 
 logger = get_logger(__name__)
 
+PARSER_NAME = __name__.split(".")[-1]
+
 
 def main() -> list[dict[str, str]]:
-    list_div = []
-
+    list_div: list[dict[str, str]] = []
     for filename in os.listdir("source"):
+        if not filename.startswith(PARSER_NAME + "-"):
+            continue
         try:
-            if filename.startswith(__name__.split(".")[-1] + "-"):
-                html_doc = "source/" + filename
-                file = open(html_doc, encoding="utf-8")
-                soup = BeautifulSoup(file, "html.parser")
-                divs_name = soup.find_all("article", {"class": "card"})
-                try:
-                    for div in divs_name:
-                        title = div.find("div", {"class": "card-title"}).text.strip()
-                        description = div.find("div", {"class": "card-desc"}).text.strip()
-                        link = div.find("a")["href"]
-                        list_div.append({"title": title, "description": description, "link": link, "slug": filename})
-                except Exception:
-                    pass
-                file.close()
-        except Exception:
-            logger.debug("Failed during : " + filename)
+            with open(os.path.join("source", filename), encoding="utf-8") as f:
+                soup = BeautifulSoup(f, "html.parser")
+            for card in soup.select("article.card"):
+                title = card.select_one(".dom").get_text(strip=True)  # type: ignore[union-attr]
+                description = card.select_one(".desc").get_text().strip()  # type: ignore[union-attr]
+                entry = {"title": title, "description": description, "slug": filename}
+                # Per-victim screenshots: enable after the first import (gate API is rate limited)
+                # entry["link"] = "#" + title
+                list_div.append(entry)
+        except Exception as e:
+            logger.error("Error parsing %s: %s", filename, e)
+
     logger.debug(list_div)
     return list_div
