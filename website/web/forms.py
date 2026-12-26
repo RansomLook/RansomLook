@@ -76,7 +76,7 @@ class AddForm(FlaskForm):  # type: ignore[misc]
     url = StringField("Url", validators=[Optional()])
     browser = SelectField(
         "Browser",
-        choices=[("", "Select a browser"), ("chrome", "chrome"), ("firefix", "firefox"), ("webkit", "webkit")],
+        choices=[("", "Select a browser"), ("chromium", "chromium"), ("firefox", "firefox"), ("webkit", "webkit")],
         default="",
     )
     init_script = TextAreaField(render_kw={"cols": 96, "rows": 10})
@@ -107,7 +107,7 @@ class LinkForm(Form):  # type: ignore[misc]
     admin = BooleanField("Admin")
     browser = SelectField(
         "Browser",
-        choices=[("", "Select a browser"), ("chrome", "chrome"), ("firefix", "firefox"), ("webkit", "webkit")],
+        choices=[("", "Select a browser"), ("chromium", "chromium"), ("firefox", "firefox"), ("webkit", "webkit")],
         default="",
     )
     init_script = TextAreaField(render_kw={"cols": 96, "rows": 10})
