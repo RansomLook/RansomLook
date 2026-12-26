@@ -20,16 +20,21 @@ def main() -> list[dict[str, str]]:
             with open(html_doc, encoding="utf-8") as f:
                 soup = BeautifulSoup(f, "html.parser")
 
-            # Victim cards are server-rendered <div class="lb-card lb-card-*">
-            # elements. Static announcement posts are <a class="lb-card
-            # lb-card-static"> and are skipped (they are group news, not
-            # victims).
-            for card in soup.find_all("div", {"class": "lb-card"}):
+            # Victim cards are <a class="lb-card lb-card-*"> (pending, leaked)
+            # or <div class="lb-card lb-card-*"> (resolved). Announcements
+            # (lb-card-static) are group news, not victims.
+            for card in soup.select(".lb-card:not(.lb-card-static)"):
                 try:
                     title_tag = card.find("h3")
                     if not title_tag:
                         continue
                     title = title_tag.get_text(strip=True)
+                    website = ""
+                    # "Emaar Properties P.J.S.C. <br/>www.emaar.ae": keep the
+                    # name only. Masked "Company #N" titles stay as they are,
+                    # they are already recorded in that form.
+                    if title_tag.br and not title.startswith("Company #"):
+                        title, website = list(title_tag.stripped_strings)[:2]
 
                     # Status: Pending / Exposed / Leak / Resolved
                     phase = card.find("span", {"class": "lb-phase"})
@@ -50,7 +55,12 @@ def main() -> list[dict[str, str]]:
                     # Last update time ("Nov 1, 2026 4:54 PM UTC")
                     updated = card.find("span", {"class": "lb-updated-text"})
 
+                    # Free text of pending cards ("University")
+                    preview = card.find("div", {"class": "lb-card-preview-html"})
+
                     parts = []
+                    if website:
+                        parts.append("Website: " + website)
                     if status:
                         parts.append("Status: " + status)
                     if size:
@@ -63,15 +73,18 @@ def main() -> list[dict[str, str]]:
                         parts.append("Deadline: " + countdown["data-countdown"])
                     if body:
                         parts.append(body.get_text(strip=True))
+                    if preview:
+                        parts.append(preview.get_text(" ", strip=True))
                     description = " | ".join(parts)
 
-                    list_div.append(
-                        {
-                            "title": title,
-                            "description": description,
-                            "slug": filename,
-                        }
-                    )
+                    entry = {
+                        "title": title,
+                        "description": description,
+                        "slug": filename,
+                    }
+                    if card.get("href"):
+                        entry["link"] = card["href"]
+                    list_div.append(entry)
                 except Exception as e:
                     logger.error("Error parsing card in %s: %s", filename, e)
 
