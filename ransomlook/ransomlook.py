@@ -7,12 +7,13 @@ does what it says on the tin
 
 import asyncio
 import base64
+import io
 import json
 import os
 import queue
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime
 from threading import Lock, Thread
 from typing import Any
 
@@ -100,16 +101,34 @@ def update_mirror_health(
         pass
 
 
-# pylint: disable=W0703
+def save_screenshot(png: bytes, path: str) -> bool:
+    """Tag a PNG and write it atomically. Return False if the image is unusable.
 
-def har_page_info(result, host):
-    """Return (title, timestamp) from the capture HAR, with fallbacks if absent."""
+    Everything is done in memory, then moved into place: two scrapers running at
+    the same time cannot corrupt each other's file, and a broken capture neither
+    stops the scraper nor replaces the previous screenshot.
+    """
     try:
-        page = result["har"]["log"]["pages"][0]
-        return page["title"], page["startedDateTime"].replace("T", " ").replace("Z", "")
-    except (KeyError, IndexError, TypeError):
-        now = datetime.now(timezone.utc).isoformat(sep=" ", timespec="milliseconds").replace("+00:00", "")
-        return host.get("title", ""), now
+        metadata = PngInfo()
+        metadata.add_text("Source", "RansomLook.io")
+        buffer = io.BytesIO()
+        with Image.open(io.BytesIO(png)) as image:
+            image.save(buffer, format="PNG", pnginfo=metadata)
+        data = buffer.getvalue()
+    except Image.DecompressionBombError:
+        logger.warning("%s: screenshot too large, kept without metadata", path)
+        data = png
+    except (OSError, SyntaxError, ValueError) as e:
+        logger.warning("%s: broken screenshot ignored (%s, %d bytes)", path, e, len(png))
+        return False
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "wb") as tosave:
+        tosave.write(data)
+    os.replace(tmp, path)
+    return True
+
+
+# pylint: disable=W0703
 
 redislacus = Valkey(unix_socket_path=get_socket_path("cache"), db=DB_LACUS)
 lacus = LacusCore(redislacus, tor_proxy="socks5://127.0.0.1:9050")  # type: ignore[arg-type]
@@ -255,19 +274,8 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                 if "png" in result and not ("fixedfile" in host and host["fixedfile"] is True):
                     filename = name + "-" + createfile(host["slug"]) + ".png"
                     namefile = os.path.join(get_homedir(), "source/screenshots", filename)
-                    with open(namefile, "wb") as tosave:
-                        if remote_lacus_url:
-                            tosave.write(result["png"])  # type: ignore
-                        else:
-                            tosave.write(base64.b64decode(result["png"]))  # type: ignore
-                    try:
-                        targetImage = Image.open(namefile)
-                        metadata = PngInfo()
-                        metadata.add_text("Source", "RansomLook.io")
-                        targetImage.save(namefile, pnginfo=metadata)
-                    except Image.DecompressionBombError:
-                        logger.warning(f"{name}: screenshot too large, kept without metadata")
-
+                    png = result["png"] if remote_lacus_url else base64.b64decode(result["png"])  # type: ignore
+                    save_screenshot(png, namefile)  # type: ignore[arg-type]
                     if get_config("generic", "keepall"):
                         nowpng = datetime.now()
                         timestamp = nowpng.strftime("%Y-%m-%d_%H-%M-%S")
@@ -286,8 +294,18 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                     namefile = os.path.join(os.getcwd(), "source", filename)
                     with open(namefile, "w", encoding="utf-8") as tosave:
                         tosave.write(result["html"])  # type: ignore
-                    title, stamp = har_page_info(result, host)
-                    host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp})
+                    host.update(
+                        {
+                            "available": True,
+                            "title": result["har"]["log"]["pages"][0]["title"],  # type: ignore[index]
+                            "lastscrape": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
+                            .replace("T", " ")
+                            .replace("Z", ""),
+                            "updated": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
+                            .replace("T", " ")
+                            .replace("Z", ""),
+                        }
+                    )
                     if red_health:
                         try:
                             update_mirror_health(red_health, name, host, True)
@@ -300,8 +318,18 @@ def scraper(base: int, only_names: list[str] | None = None) -> None:
                         namefile = os.path.join(os.getcwd(), "source", filename)
                         with open(namefile, "w", encoding="utf-8") as tosave:
                             tosave.write(html)
-                        title, stamp = har_page_info(result, host)
-                        host.update({"available": True, "title": title, "lastscrape": stamp, "updated": stamp})
+                        host.update(
+                            {
+                                "available": True,
+                                "title": result["har"]["log"]["pages"][0]["title"],  # type: ignore[index]
+                                "lastscrape": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
+                                .replace("T", " ")
+                                .replace("Z", ""),
+                                "updated": result["har"]["log"]["pages"][0]["startedDateTime"]  # type: ignore[index]
+                                .replace("T", " ")
+                                .replace("Z", ""),
+                            }
+                        )
                         if red_health:
                             try:
                                 update_mirror_health(red_health, name, host, True)
@@ -434,8 +462,15 @@ def screen() -> None:
             # page), but fall back to a private one so a fully-private group is
             # still captured. The parse source may be a private mirror (e.g. a
             # private .json) while the onion /blog of the same group is public.
-            public_hosts = [h for h in locs if h.get("private") is not True]
-            host = public_hosts[0] if public_hosts else locs[0]
+            # Among those, take the mirror the post was parsed from, else the first
+            # one online: locs[0] is often a mirror dead for years.
+            public_hosts = [h for h in locs if h.get("private") is not True] or locs
+            slug = capture.get("slug") or ""
+            host = (
+                next((h for h in public_hosts if h.get("fqdn") and h["fqdn"] in slug), None)
+                or next((h for h in public_hosts if h.get("available") and not h.get("fs")), None)
+                or public_hosts[0]
+            )
             if str(link).startswith("http"):
                 slug2 = str(link)  # an absolute link self-identifies its host
             else:
@@ -486,18 +521,8 @@ def screen() -> None:
                         if not os.path.exists(path):
                             os.mkdir(path)
                         namepng = os.path.join(path, filenamepng)
-                        with open(namepng, "wb") as tosave:
-                            if remote_lacus_url:
-                                tosave.write(result["png"])  # type: ignore
-                            else:
-                                tosave.write(base64.b64decode(result["png"]))  # type: ignore
-                        try:
-                            targetImage = Image.open(namepng)
-                            metadata = PngInfo()
-                            metadata.add_text("Source", "RansomLook.io")
-                            targetImage.save(namepng, pnginfo=metadata)
-                        except Image.DecompressionBombError:
-                            logger.warning(f"{name}: screenshot too large, kept without metadata")
+                        png = result["png"] if remote_lacus_url else base64.b64decode(result["png"])  # type: ignore
+                        screen_saved = save_screenshot(png, namepng)  # type: ignore[arg-type]
 
                         filename = createfile(capture["title"]) + ".html"
                         path = os.path.join(get_homedir(), "source/", capture["group"])
@@ -509,7 +534,7 @@ def screen() -> None:
                         redpost = valkey.Valkey(unix_socket_path=get_socket_path("cache"), db=DB_POSTS)
                         updated = json.loads(redpost.get(capture["group"]))  # type: ignore[arg-type]
                         for post in updated:
-                            if post["post_title"] == capture["title"]:
+                            if screen_saved and post["post_title"] == capture["title"]:
                                 post["screen"] = str(os.path.join("screenshots", capture["group"], filenamepng))
                                 post.update(post)
                         redpost.set(capture["group"], json.dumps(updated))
